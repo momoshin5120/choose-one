@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>だれが選ばれる？</title>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      font-family: 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Meiryo', sans-serif;
+      background: #f0f2f8;
+      color: #2d2d2d;
+      transition: background 0.5s ease;
+    }
+    body.winner-bg { background: linear-gradient(160deg, #fffde7, #fde68a); }
+    body.punish-bg  { background: linear-gradient(160deg, #120020, #1e0038); }
+
+    /* ── layout ── */
+    .app {
+      min-height: 100%;
+      display: flex; align-items: center; justify-content: center;
+      padding: 32px 24px;
+    }
+    .screen { display: none; width: 100%; max-width: 640px; }
+    .screen.active { display: block; }
+
+    /* ── setup card ── */
+    .card {
+      background: #fff; border-radius: 24px;
+      padding: 40px 36px; box-shadow: 0 4px 32px rgba(0,0,0,0.10);
+    }
+    h1 { font-size: 2rem; font-weight: 900; text-align: center; margin-bottom: 6px; }
+    .sub { text-align: center; color: #888; font-size: 1rem; margin-bottom: 36px; }
+    .label {
+      font-size: 0.8rem; font-weight: 700; letter-spacing: 0.08em;
+      color: #999; text-transform: uppercase; margin-bottom: 12px;
+    }
+    .section { margin-bottom: 28px; }
+
+    /* count */
+    .count-group { display: flex; gap: 10px; }
+    .count-btn {
+      flex: 1; padding: 16px; border: 2px solid #e4e4e4; border-radius: 16px;
+      background: #fafafa; font-size: 1.1rem; font-weight: 700; color: #aaa;
+      cursor: pointer; transition: all 0.15s; -webkit-tap-highlight-color: transparent;
+    }
+    .count-btn.active { border-color: #5b6ef5; background: #5b6ef5; color: #fff; }
+
+    /* names */
+    .name-list { display: flex; flex-direction: column; gap: 10px; }
+    .name-row { display: flex; align-items: center; gap: 12px; }
+    .name-icon-btn {
+      width: 44px; height: 44px; border-radius: 14px; background: #eef0ff;
+      border: 2px solid transparent; display: flex; align-items: center;
+      justify-content: center; font-size: 1.4rem; flex-shrink: 0;
+      cursor: pointer; transition: border-color 0.15s, transform 0.1s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .name-icon-btn:hover  { border-color: #5b6ef5; }
+    .name-icon-btn:active { transform: scale(0.88); }
+
+    /* icon picker */
+    #icon-picker {
+      position: fixed; z-index: 600;
+      background: #fff; border-radius: 18px; padding: 10px;
+      box-shadow: 0 8px 36px rgba(0,0,0,0.18);
+      display: none; grid-template-columns: repeat(5, 1fr); gap: 4px;
+      transform-origin: top left;
+    }
+    #icon-picker.open {
+      display: grid;
+      animation: pickerIn 0.14s ease-out;
+    }
+    @keyframes pickerIn {
+      from { transform: scale(0.82); opacity: 0; }
+      to   { transform: scale(1);    opacity: 1; }
+    }
+    .pk-btn {
+      width: 46px; height: 46px; border: none; border-radius: 10px;
+      background: #f5f5f5; font-size: 1.4rem; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: background 0.1s, transform 0.1s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .pk-btn:hover    { background: #eef0ff; transform: scale(1.1); }
+    .pk-btn.selected { background: #5b6ef5; }
+    .name-input {
+      flex: 1; padding: 13px 16px; border: 2px solid #e4e4e4;
+      border-radius: 14px; font-size: 1.1rem; font-family: inherit;
+      outline: none; transition: border-color 0.15s;
+    }
+    .name-input:focus { border-color: #5b6ef5; }
+
+    /* mode toggle */
+    .mode-toggle {
+      display: flex; background: #f0f2f8;
+      border-radius: 16px; padding: 4px; gap: 4px;
+    }
+    .mode-btn {
+      flex: 1; padding: 14px 10px; border: none; border-radius: 13px;
+      background: transparent; font-size: 0.95rem; font-weight: 700; color: #bbb;
+      cursor: pointer; transition: all 0.18s; font-family: inherit;
+      -webkit-tap-highlight-color: transparent; white-space: nowrap;
+    }
+    .mode-btn.active { background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,0.10); }
+    .mode-btn[data-mode="winner"].active { color: #5b6ef5; }
+    .mode-btn[data-mode="punish"].active  { color: #9333ea; }
+
+    /* start button */
+    .btn-primary {
+      width: 100%; padding: 20px; border: none; border-radius: 18px;
+      background: #5b6ef5; color: #fff; font-size: 1.2rem; font-weight: 800;
+      cursor: pointer; letter-spacing: 0.04em;
+      transition: opacity 0.15s, transform 0.1s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn-primary:active { opacity: 0.85; transform: scale(0.98); }
+    .btn-primary.punish { background: #9333ea; }
+
+    /* ── shared grid (drumroll + result) ── */
+    .names-grid { display: grid; gap: 12px; }
+    .grid-2 { grid-template-columns: 1fr 1fr; }
+    .grid-3 { grid-template-columns: repeat(3, 1fr); }
+    .grid-4 { grid-template-columns: 1fr 1fr; }
+
+    /* ── drumroll screen ── */
+    #screen-drumroll { text-align: center; }
+    .drum-wrap { padding: 20px 0 8px; }
+    .drum-header {
+      font-size: 1.1rem; font-weight: 700; letter-spacing: 0.1em;
+      margin-bottom: 28px;
+    }
+    body.winner-bg .drum-header { color: #92400e; }
+    body.punish-bg .drum-header  { color: #c084fc; }
+
+    /* name chips on drumroll */
+    .drum-chip {
+      border-radius: 18px; padding: 22px 10px; text-align: center;
+      font-weight: 800; transition: transform 0.12s, background 0.12s, box-shadow 0.12s;
+      cursor: default;
+    }
+    .drum-chip-icon { font-size: 1.8rem; margin-bottom: 6px; }
+    .drum-chip-name {
+      font-size: 1rem; overflow: hidden;
+      text-overflow: ellipsis; white-space: nowrap;
+    }
+
+    /* winner theme chips */
+    body.winner-bg .drum-chip       { background: rgba(255,255,255,0.35); color: #92400e; }
+    body.winner-bg .drum-chip.lit   {
+      background: #fff; color: #5b6ef5;
+      transform: scale(1.07);
+      box-shadow: 0 4px 20px rgba(91,110,245,0.35);
+    }
+    /* punish theme chips */
+    body.punish-bg .drum-chip       { background: rgba(255,255,255,0.07); color: #a855f7; }
+    body.punish-bg .drum-chip.lit   {
+      background: #7c3aed; color: #fff;
+      transform: scale(1.07);
+      box-shadow: 0 4px 20px rgba(124,58,237,0.55);
+    }
+
+    /* ── result screen ── */
+    #screen-result { text-align: center; }
+    .result-card {
+      border-radius: 24px; padding: 40px 32px;
+      box-shadow: 0 4px 32px rgba(0,0,0,0.12);
+    }
+    .result-card.winner-mode { background: #fff; }
+    .result-card.punish-mode { background: #1a0030; color: #f3e8ff; }
+
+    .result-lead {
+      font-size: 1.1rem; font-weight: 700; margin-bottom: 24px;
+    }
+    .result-card.winner-mode .result-lead { color: #aaa; }
+    .result-card.punish-mode .result-lead { color: #c084fc; }
+
+    /* player cards */
+    .pcard {
+      border-radius: 18px; padding: 22px 10px;
+      transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .result-card.winner-mode .pcard { background: #f0f2f8; }
+    .result-card.punish-mode .pcard { background: #2d0050; }
+    .pcard-icon { font-size: 1.8rem; margin-bottom: 6px; }
+    .pcard-name {
+      font-size: 1rem; font-weight: 800;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .result-card.winner-mode .pcard-name { color: #666; }
+    .result-card.punish-mode .pcard-name { color: #c084fc; }
+
+    .pcard.picked-winner {
+      background: #5b6ef5 !important; transform: scale(1.08);
+      box-shadow: 0 0 0 4px rgba(91,110,245,0.25), 0 8px 28px rgba(91,110,245,0.45);
+    }
+    .pcard.picked-winner .pcard-name { color: #fff; }
+    .pcard.picked-punish {
+      background: #7c3aed !important; transform: scale(1.08);
+      box-shadow: 0 0 0 4px rgba(124,58,237,0.35), 0 8px 28px rgba(124,58,237,0.55);
+    }
+    .pcard.picked-punish .pcard-name { color: #fff; }
+    .pcard.faded { opacity: 0.3; transform: scale(0.93) !important; }
+
+    /* result message */
+    .result-msg {
+      font-size: 1.5rem; font-weight: 900; margin: 24px 0 32px;
+      min-height: 2.2rem;
+      opacity: 0; transform: translateY(10px);
+      transition: opacity 0.4s, transform 0.4s;
+    }
+    .result-msg.show { opacity: 1; transform: translateY(0); }
+    .result-card.winner-mode .result-msg { color: #5b6ef5; }
+    .result-card.punish-mode .result-msg { color: #e9d5ff; }
+
+    /* retry button */
+    .btn-retry {
+      width: 100%; padding: 18px; border-radius: 18px;
+      font-size: 1.1rem; font-weight: 700; cursor: pointer;
+      transition: opacity 0.15s; font-family: inherit;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .result-card.winner-mode .btn-retry {
+      background: #fff; border: 2px solid #e4e4e4; color: #666;
+    }
+    .result-card.winner-mode .btn-retry:hover { border-color: #5b6ef5; color: #5b6ef5; }
+    .result-card.punish-mode .btn-retry {
+      background: #2d0050; border: 2px solid #7c3aed; color: #c084fc;
+    }
+    .btn-retry:active { opacity: 0.75; }
+
+    /* ── flying character ── */
+    #flying-char {
+      position: fixed; z-index: 999; pointer-events: none;
+      font-size: 3.5rem; display: none;
+      transform: translate(-50%, -50%);
+      filter: drop-shadow(0 4px 10px rgba(0,0,0,0.3));
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ===== SETUP ===== -->
+  <div class="screen active" id="screen-setup">
+    <div class="card">
+      <h1>🎲 だれが選ばれる？</h1>
+      <p class="sub">くじびきゲーム</p>
+
+      <div class="section">
+        <div class="label">人数を選ぶ</div>
+        <div class="count-group">
+          <button class="count-btn active" data-n="2">2人</button>
+          <button class="count-btn" data-n="3">3人</button>
+          <button class="count-btn" data-n="4">4人</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="label">名前を入力</div>
+        <div class="name-list" id="nameList"></div>
+      </div>
+
+      <div class="section">
+        <div class="label">ゲームモード</div>
+        <div class="mode-toggle">
+          <button class="mode-btn active" data-mode="winner">✨ 当たりの人を決める</button>
+          <button class="mode-btn" data-mode="punish">👻 罰ゲームを決める</button>
+        </div>
+      </div>
+
+      <button class="btn-primary" id="btnStart">ゲームスタート！</button>
+    </div>
+  </div>
+
+  <!-- ===== DRUMROLL ===== -->
+  <div class="screen" id="screen-drumroll">
+    <div class="drum-wrap">
+      <div class="drum-header" id="drumHeader"></div>
+      <div class="names-grid" id="drumGrid"></div>
+    </div>
+  </div>
+
+  <!-- ===== RESULT ===== -->
+  <div class="screen" id="screen-result">
+    <div class="result-card" id="resultCard">
+      <div class="result-lead" id="resultLead"></div>
+      <div class="names-grid" id="resultGrid"></div>
+      <div class="result-msg" id="resultMsg"></div>
+      <button class="btn-retry" id="btnRetry">もう一度！</button>
+    </div>
+  </div>
+
+</div>
+
+<div id="icon-picker"></div>
+<div id="flying-char"></div>
+
+<script>
+const DEFAULTS = ['Aさん','Bさん','Cさん','Dさん'];
+const ANIMALS  = ['🦊','🐻','🐱','🐶','🐸','🐰','🐼','🐨','🐯','🦁',
+                  '🐮','🐷','🐧','🦉','🐺','🦝','🦔','🐴','🦄','🐙'];
+
+// picker要素に動物ボタンを生成
+const picker = document.getElementById('icon-picker');
+ANIMALS.forEach(e => {
+  const b = document.createElement('button');
+  b.className = 'pk-btn'; b.textContent = e; b.dataset.emoji = e;
+  picker.appendChild(b);
+});
+
+let state = { count: 2, names: [], icons: ['🦊','🐻','🐱','🐸'], mode: 'winner', picked: -1 };
+let pickerTarget = -1;
+
+// ── screen ───────────────────────────
+function show(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+// ── name inputs ───────────────────────
+function buildNameInputs() {
+  const list = document.getElementById('nameList');
+  const prev = Array.from(list.querySelectorAll('input')).map(i => i.value);
+  list.innerHTML = '';
+  for (let i = 0; i < state.count; i++) {
+    const row = document.createElement('div');
+    row.className = 'name-row';
+    row.innerHTML = `
+      <button class="name-icon-btn" data-idx="${i}">${state.icons[i]}</button>
+      <input class="name-input" type="text"
+        placeholder="${DEFAULTS[i]}" value="${prev[i] || ''}"
+        maxlength="10" inputmode="text">
+    `;
+    list.appendChild(row);
+  }
+}
+
+// ── icon picker ───────────────────────
+function openPicker(idx, anchor) {
+  pickerTarget = idx;
+  picker.querySelectorAll('.pk-btn').forEach(b =>
+    b.classList.toggle('selected', b.dataset.emoji === state.icons[idx]));
+  picker.classList.add('open');
+  requestAnimationFrame(() => {
+    const ar = anchor.getBoundingClientRect();
+    const pr = picker.getBoundingClientRect();
+    let left = ar.left;
+    let top  = ar.bottom + 8;
+    if (left + pr.width > window.innerWidth - 8)  left = window.innerWidth - pr.width - 8;
+    if (top  + pr.height > window.innerHeight - 8) top  = ar.top - pr.height - 8;
+    picker.style.left = left + 'px';
+    picker.style.top  = top  + 'px';
+  });
+}
+
+function closePicker() {
+  picker.classList.remove('open');
+  pickerTarget = -1;
+}
+
+document.getElementById('nameList').addEventListener('click', e => {
+  const btn = e.target.closest('.name-icon-btn');
+  if (!btn) return;
+  const idx = +btn.dataset.idx;
+  pickerTarget === idx ? closePicker() : openPicker(idx, btn);
+});
+
+picker.addEventListener('click', e => {
+  const btn = e.target.closest('.pk-btn');
+  if (!btn || pickerTarget === -1) return;
+  state.icons[pickerTarget] = btn.dataset.emoji;
+  document.querySelector(`.name-icon-btn[data-idx="${pickerTarget}"]`).textContent = btn.dataset.emoji;
+  closePicker();
+});
+
+document.addEventListener('click', e => {
+  if (pickerTarget === -1) return;
+  if (!picker.contains(e.target) && !e.target.closest('.name-icon-btn')) closePicker();
+});
+
+document.querySelectorAll('.count-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.count-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.count = +btn.dataset.n;
+    buildNameInputs();
+  });
+});
+
+document.querySelectorAll('.mode-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.mode = btn.dataset.mode;
+    document.getElementById('btnStart').classList.toggle('punish', state.mode === 'punish');
+  });
+});
+
+document.getElementById('btnStart').addEventListener('click', () => {
+  const inputs = document.querySelectorAll('.name-input');
+  state.names  = Array.from(inputs).map((el, i) => el.value.trim() || DEFAULTS[i]);
+  state.picked = Math.floor(Math.random() * state.count);
+  startDrumroll();
+});
+
+// ── drumroll (roulette) ───────────────
+function startDrumroll() {
+  const isWinner = state.mode === 'winner';
+  document.body.classList.remove('winner-bg', 'punish-bg');
+  document.body.classList.add(isWinner ? 'winner-bg' : 'punish-bg');
+
+  document.getElementById('drumHeader').textContent =
+    isWinner ? '✨ だれが当たる？' : '👻 だれが罰ゲーム？';
+
+  // Build drum chips (same layout as result)
+  const grid = document.getElementById('drumGrid');
+  grid.innerHTML = '';
+  grid.className = 'names-grid grid-' + state.count;
+  state.names.forEach((name, i) => {
+    const c = document.createElement('div');
+    c.className = 'drum-chip';
+    c.id = 'dc-' + i;
+    c.innerHTML = `<div class="drum-chip-icon">${state.icons[i]}</div><div class="drum-chip-name">${name}</div>`;
+    grid.appendChild(c);
+  });
+
+  show('screen-drumroll');
+  runRoulette();
+}
+
+function runRoulette() {
+  const TOTAL = 3200; // total roulette duration ms
+  let current  = -1;
+  let elapsed  = 0;
+  let interval = 320;
+
+  function highlight(idx) {
+    document.querySelectorAll('.drum-chip').forEach((c, i) =>
+      c.classList.toggle('lit', i === idx));
+  }
+
+  function tick() {
+    const progress = elapsed / TOTAL;
+
+    if (progress >= 0.88) {
+      // Land on the real result
+      highlight(state.picked);
+      setTimeout(showResult, 520);
+      return;
+    }
+
+    // Speed up: 320ms → 60ms
+    interval = 320 - progress * 280;
+
+    // Pick a random chip (avoid same chip twice in a row)
+    let next;
+    do { next = Math.floor(Math.random() * state.count); }
+    while (next === current && state.count > 1);
+    current = next;
+
+    highlight(current);
+    elapsed += interval;
+    setTimeout(tick, interval);
+  }
+
+  tick();
+}
+
+// ── result screen ─────────────────────
+function showResult() {
+  const isWinner = state.mode === 'winner';
+
+  const card = document.getElementById('resultCard');
+  card.className = 'result-card ' + (isWinner ? 'winner-mode' : 'punish-mode');
+  document.getElementById('resultLead').textContent =
+    isWinner ? '✨ 当たった人は…' : '👻 罰ゲームは…';
+  document.getElementById('resultMsg').textContent = '';
+  document.getElementById('resultMsg').classList.remove('show');
+
+  const grid = document.getElementById('resultGrid');
+  grid.innerHTML = '';
+  grid.className = 'names-grid grid-' + state.count;
+  state.names.forEach((name, i) => {
+    const pc = document.createElement('div');
+    pc.className = 'pcard';
+    pc.id = 'pc-' + i;
+    pc.innerHTML = `<div class="pcard-icon">${state.icons[i]}</div><div class="pcard-name">${name}</div>`;
+    grid.appendChild(pc);
+  });
+
+  show('screen-result');
+
+  // Wait for paint then animate
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    setTimeout(flyCharacter, 350);
+  }));
+}
+
+// ── flying animation ──────────────────
+function flyCharacter() {
+  const target = document.getElementById('pc-' + state.picked);
+  const rect   = target.getBoundingClientRect();
+  const tx = rect.left + rect.width  / 2;
+  const ty = rect.top  + rect.height / 2;
+
+  const char = document.getElementById('flying-char');
+  char.style.display = 'block';
+
+  if (state.mode === 'winner') {
+    // Heron: glides in slowly from top-left (far away → close)
+    const sx = window.innerWidth * 0.05, sy = -80;
+    char.textContent = '🦢';
+    char.style.left = sx + 'px';
+    char.style.top  = sy + 'px';
+    const dx = tx - sx, dy = ty - sy;
+
+    char.animate([
+      { transform: 'translate(-50%,-50%) scale(0.18) rotate(8deg)',                                                            opacity: 0,   offset: 0    },
+      { transform: 'translate(-50%,-50%) scale(0.45) rotate(4deg)',                                                            opacity: 0.6, offset: 0.10 },
+      { transform: `translate(calc(-50% + ${dx*0.20}px),calc(-50% + ${dy*0.08 - 50}px)) scale(0.65) rotate(-4deg)`,           opacity: 1,   offset: 0.28 },
+      { transform: `translate(calc(-50% + ${dx*0.46}px),calc(-50% + ${dy*0.28 - 30}px)) scale(0.88) rotate(-10deg)`,          opacity: 1,   offset: 0.50 },
+      { transform: `translate(calc(-50% + ${dx*0.72}px),calc(-50% + ${dy*0.62}px)) scale(1.10) rotate(-6deg)`,                opacity: 1,   offset: 0.72 },
+      { transform: `translate(calc(-50% + ${dx*0.92}px),calc(-50% + ${dy*0.90}px)) scale(1.30) rotate(-2deg)`,                opacity: 1,   offset: 0.88 },
+      { transform: `translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px)) scale(1.45)`,                                        opacity: 1,   offset: 0.95 },
+      { transform: `translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px)) scale(0)`,                                           opacity: 0,   offset: 1    },
+    ], { duration: 4200, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' }).onfinish = onLand;
+
+  } else {
+    // Ghost: materializes at center, floats then swoops to target
+    const sx = window.innerWidth  / 2;
+    const sy = window.innerHeight / 2;
+    char.textContent = '👻';
+    char.style.left = sx + 'px';
+    char.style.top  = sy + 'px';
+    const dx = tx - sx, dy = ty - sy;
+
+    char.animate([
+      { transform: 'translate(-50%,-50%) scale(0)',   opacity: 0,   filter: 'blur(12px)', offset: 0    },
+      { transform: 'translate(-50%,-50%) scale(1.3)', opacity: 0.9, filter: 'blur(0px)',  offset: 0.13 },
+      { transform: 'translate(-50%,-50%) scale(0.95)',opacity: 0.9, filter: 'blur(0px)',  offset: 0.26 },
+      { transform: `translate(calc(-50% + ${dx*0.38}px),calc(-50% + ${dy*0.28 - 28}px)) scale(1.1)`, opacity: 0.95, filter: 'blur(0px)', offset: 0.56 },
+      { transform: `translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px)) scale(1.5)`,    opacity: 0.8,  filter: 'blur(0px)', offset: 0.88 },
+      { transform: `translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px)) scale(0)`,      opacity: 0,    filter: 'blur(8px)', offset: 1    },
+    ], { duration: 2000, easing: 'ease-in-out', fill: 'forwards' }).onfinish = onLand;
+  }
+}
+
+// ── on land ───────────────────────────
+function onLand() {
+  const isWinner = state.mode === 'winner';
+  const name     = state.names[state.picked];
+
+  document.getElementById('flying-char').style.display = 'none';
+
+  // Highlight picked card
+  const picked = document.getElementById('pc-' + state.picked);
+  picked.classList.add(isWinner ? 'picked-winner' : 'picked-punish');
+
+  // Fade out others
+  state.names.forEach((_, i) => {
+    if (i !== state.picked)
+      document.getElementById('pc-' + i).classList.add('faded');
+  });
+
+  if (isWinner) {
+    spawnStars(picked);
+  } else {
+    shakePcard(picked);
+  }
+
+  // Show message
+  setTimeout(() => {
+    const msg = document.getElementById('resultMsg');
+    msg.textContent = isWinner
+      ? `🎉 ${name}さんが当たり！おめでとう！`
+      : `😱 ${name}さんが罰ゲーム！`;
+    msg.classList.add('show');
+  }, 150);
+}
+
+function spawnStars(el) {
+  const r  = el.getBoundingClientRect();
+  const cx = r.left + r.width  / 2;
+  const cy = r.top  + r.height / 2;
+  ['⭐','✨','🌟','💫','⭐','✨'].forEach((e, i) => {
+    const s     = document.createElement('span');
+    s.textContent = e;
+    const angle = (i / 6) * Math.PI * 2;
+    const dist  = 55 + Math.random() * 18;
+    Object.assign(s.style, {
+      position: 'fixed', zIndex: 998, pointerEvents: 'none',
+      fontSize: '1.5rem',
+      left: cx + 'px', top: cy + 'px',
+      transform: 'translate(-50%,-50%)',
+    });
+    document.body.appendChild(s);
+    s.animate([
+      { transform: 'translate(-50%,-50%) scale(0)', opacity: 1 },
+      { transform: `translate(calc(-50% + ${Math.cos(angle)*dist}px),calc(-50% + ${Math.sin(angle)*dist}px)) scale(1.2)`, opacity: 1, offset: 0.6 },
+      { transform: `translate(calc(-50% + ${Math.cos(angle)*dist}px),calc(-50% + ${Math.sin(angle)*dist}px)) scale(0.8)`, opacity: 0 },
+    ], { duration: 700, easing: 'ease-out', fill: 'forwards' }).onfinish = () => s.remove();
+  });
+}
+
+function shakePcard(el) {
+  el.animate([
+    { transform: 'scale(1.08) translateX(0)'   },
+    { transform: 'scale(1.08) translateX(-9px)' },
+    { transform: 'scale(1.08) translateX(9px)'  },
+    { transform: 'scale(1.08) translateX(-7px)' },
+    { transform: 'scale(1.08) translateX(5px)'  },
+    { transform: 'scale(1.08) translateX(0)'   },
+  ], { duration: 420, easing: 'ease-in-out' });
+}
+
+// ── retry ─────────────────────────────
+document.getElementById('btnRetry').addEventListener('click', () => {
+  document.body.classList.remove('winner-bg', 'punish-bg');
+  show('screen-setup');
+});
+
+buildNameInputs();
+</script>
+</body>
+</html>
